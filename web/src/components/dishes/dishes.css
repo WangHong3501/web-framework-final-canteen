@@ -1,5 +1,7 @@
 /* 页面开发 B 业务组件与视图壳样式（严格复用 tokens.css 设计令牌） */
 .dish-shell {
+  min-height: calc(100vh - var(--workspace-header-height, 64px));
+  min-height: calc(100dvh - var(--workspace-header-height, 64px));
   display: flex;
   flex-direction: column;
   background: var(--canvas);
