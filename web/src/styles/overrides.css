@@ -35,8 +35,8 @@
 }
 
 .el-button:focus-visible {
-  outline: 3px solid var(--focus-ring);
-  outline-offset: 3px;
+  outline: 2px solid var(--focus-ring);
+  outline-offset: 2px;
 }
 
 .el-button.is-disabled,
@@ -85,6 +85,35 @@
   box-shadow:
     0 0 0 1px var(--forest) inset,
     0 0 0 3px rgba(35, 75, 54, 0.08);
+}
+
+.el-input__inner:focus-visible,
+.el-textarea__inner:focus-visible,
+.el-select__input:focus-visible,
+.el-input-number .el-input__inner:focus-visible,
+.van-field__control:focus-visible {
+  outline: none;
+}
+
+.el-input__wrapper:focus-within,
+.el-select__wrapper:focus-within,
+.el-textarea__inner:focus-visible {
+  outline: 2px solid var(--forest);
+  outline-offset: -2px;
+  box-shadow: 0 0 0 3px rgba(35, 75, 54, 0.1);
+}
+
+.el-form-item.is-error .el-input__wrapper:focus-within,
+.el-form-item.is-error .el-select__wrapper:focus-within,
+.el-form-item.is-error .el-textarea__inner:focus-visible {
+  outline-color: var(--danger-600);
+  box-shadow: 0 0 0 3px rgba(166, 60, 52, 0.12);
+}
+
+.el-tabs__item:focus-visible {
+  outline: 2px solid var(--focus-ring);
+  outline-offset: -2px;
+  border-radius: var(--radius-sm);
 }
 
 .el-input.is-disabled .el-input__wrapper,

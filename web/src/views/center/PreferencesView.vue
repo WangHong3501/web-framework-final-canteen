@@ -105,7 +105,14 @@ export default {
       </div>
     </div>
     <StateNotice
-      v-if="loadError"
+      v-if="userStore.isMerchant"
+      title="用餐偏好仅适用于学生点餐账号"
+      detail="档口商家可在「档口资料」维护联系信息，或在「菜品管理」调整菜品辣度与分类标签。"
+      action-label="返回账号概览"
+      @retry="$router.replace('/center/overview')"
+    />
+    <StateNotice
+      v-else-if="loadError"
       :title="loadError"
       kind="error"
       action-label="重新加载"

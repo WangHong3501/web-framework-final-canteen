@@ -27,35 +27,56 @@ function round2(value) {
   return Math.round((Number(value) + Number.EPSILON) * 100) / 100
 }
 
+function toCents(value) {
+  return Math.round((Number(value) || 0) * 100)
+}
+
 export default {
   components: { OrderShell, AppIcon, SectionPanel, PriceTag, StatusTag, EmptyState },
   data: () => ({
     orders: [],
     dishes: [],
+    period: 'today',
     loading: true,
     errorMsg: '',
     assetBase: import.meta.env.BASE_URL,
   }),
   computed: {
     user: () => useUserStore(),
-    todayOrders() {
-      return this.orders.filter((order) => dateKey(order.createdAt) === dateKey(new Date()))
+    validAllOrders() {
+      return this.orders.filter((order) => order.status !== 'refunded')
     },
-    validTodayOrders() {
-      return this.todayOrders.filter((order) =>
-        ['preparing', 'ready', 'completed'].includes(order.status),
+    todayOrders() {
+      const today = dateKey(new Date())
+      return this.orders.filter(
+        (order) =>
+          dateKey(order.createdAt) === today ||
+          (order.status !== 'refunded' && dateKey(order.updatedAt) === today),
       )
     },
-    todayRevenue() {
-      return round2(this.validTodayOrders.reduce((sum, order) => sum + Number(order.total || 0), 0))
+    validTodayOrders() {
+      return this.todayOrders.filter((order) => order.status !== 'refunded')
     },
-    avgTicket() {
-      return this.validTodayOrders.length
-        ? round2(this.todayRevenue / this.validTodayOrders.length)
-        : 0
+    scopedOrders() {
+      return this.period === 'all' ? this.validAllOrders : this.validTodayOrders
+    },
+    allRevenue() {
+      const cents = this.validAllOrders.reduce((sum, order) => sum + toCents(order.total), 0)
+      return round2(cents / 100)
+    },
+    allAvgTicket() {
+      return this.validAllOrders.length ? round2(this.allRevenue / this.validAllOrders.length) : 0
+    },
+    scopedRevenue() {
+      const cents = this.scopedOrders.reduce((sum, order) => sum + toCents(order.total), 0)
+      return round2(cents / 100)
+    },
+    scopedAvgTicket() {
+      return this.scopedOrders.length ? round2(this.scopedRevenue / this.scopedOrders.length) : 0
     },
     activeCount() {
-      return this.orders.filter((order) => ['preparing', 'ready'].includes(order.status)).length
+      return this.orders.filter((order) => ['pending', 'preparing', 'ready'].includes(order.status))
+        .length
     },
     ownDishes() {
       const stallId = this.user.user?.stallId
@@ -66,17 +87,18 @@ export default {
     },
     hotDishes() {
       const tally = new Map()
-      this.validTodayOrders.forEach((order) => {
+      this.scopedOrders.forEach((order) => {
         ;(order.items || []).forEach((item) => {
           const key = item.dishId || item.name
           const current = tally.get(key) || {
             name: item.name || '未知菜品',
             image: item.image || '',
             qty: 0,
-            amount: 0,
+            amountCents: 0,
           }
-          current.qty += Number(item.qty) || 0
-          current.amount += (Number(item.price) || 0) * (Number(item.qty) || 0)
+          const qty = Number(item.qty) || 0
+          current.qty += qty
+          current.amountCents += toCents(item.price) * qty
           tally.set(key, current)
         })
       })
@@ -84,7 +106,13 @@ export default {
       const fromOrders = Array.from(tally.values())
         .sort((a, b) => b.qty - a.qty)
         .slice(0, 5)
-        .map((item) => ({ ...item, amount: round2(item.amount), fallback: false }))
+        .map((item) => ({
+          name: item.name,
+          image: item.image,
+          qty: item.qty,
+          amount: round2(item.amountCents / 100),
+          fallback: false,
+        }))
       if (fromOrders.length) return fromOrders
 
       // 今日还没有订单时，用菜品自身的历史销量做参考，避免面板空白。
@@ -96,13 +124,17 @@ export default {
           name: dish.name,
           image: dish.image,
           qty: Number(dish.sales),
-          amount: round2(Number(dish.sales) * Number(dish.price)),
+          amount: round2((toCents(dish.price) * Number(dish.sales)) / 100),
           fallback: true,
         }))
     },
     hotSubtitle() {
-      return this.hotDishes.some((item) => item.fallback)
-        ? '今日暂无订单，展示档口历史热销参考'
+      if (this.hotDishes.some((item) => item.fallback))
+        return this.period === 'all'
+          ? '暂无有效订单，展示档口历史热销参考'
+          : '今日暂无订单，展示档口历史热销参考'
+      return this.period === 'all'
+        ? '按本档口全部有效订单的菜品销量统计'
         : '按今日有效订单的菜品销量统计'
     },
     heroDish() {
@@ -160,6 +192,9 @@ export default {
           <p>{{ user.user?.displayName }} · 今日经营情况与订单动态</p>
         </div>
         <div class="dash-actions">
+          <el-button :loading="loading" @click="load">
+            <AppIcon name="RefreshCw" :size="16" />刷新数据
+          </el-button>
           <el-button @click="$router.push('/orders')">
             <AppIcon name="ReceiptText" :size="16" />订单工作台
           </el-button>
@@ -184,43 +219,96 @@ export default {
           <div class="dash-hero__copy">
             <span class="dash-hero__eyebrow">本档口经营</span>
             <h3>{{ ownDishes[0]?.stall || '档口' }}经营看板</h3>
-            <p>查看备餐队列、今日销售和需要补货的菜品。</p>
+            <p>查看备餐队列、今日与累计营收，以及需要补货的菜品。</p>
           </div>
           <div class="dash-hero__visual">
             <img :src="heroImage" :alt="heroDish?.name || '今日推荐菜品'" />
             <span v-if="heroDish"
-              >{{ heroDish.fallback ? '历史热销' : '今日热销' }} · {{ heroDish.name }}</span
+              >{{ heroDish.fallback ? '历史热销' : period === 'all' ? '累计热销' : '今日热销' }} ·
+              {{ heroDish.name }}</span
             >
           </div>
         </section>
 
-        <section class="dash-metrics" aria-label="今日经营指标">
+        <div class="dash-metrics-bar">
+          <div class="dash-period-switch" role="group" aria-label="营收统计范围">
+            <button
+              type="button"
+              :class="{ 'is-active': period === 'today' }"
+              :aria-pressed="period === 'today'"
+              @click="period = 'today'"
+            >
+              今日
+            </button>
+            <button
+              type="button"
+              :class="{ 'is-active': period === 'all' }"
+              :aria-pressed="period === 'all'"
+              @click="period = 'all'"
+            >
+              全部累计
+            </button>
+          </div>
+          <span class="dash-metrics-hint">
+            {{
+              period === 'today'
+                ? '今日下单或今日处理的有效订单'
+                : '本档口全部有效（非退款）订单汇总'
+            }}
+          </span>
+        </div>
+
+        <section class="dash-metrics" aria-label="经营指标">
           <article class="dash-metric" data-testid="dash-metric-orders">
             <span class="dash-metric__icon"><AppIcon name="ShoppingBag" :size="21" /></span>
             <div class="dash-metric__body">
-              <span class="dash-metric__label">今日订单</span>
+              <span class="dash-metric__label">{{
+                period === 'all' ? '累计订单' : '今日订单'
+              }}</span>
               <strong class="dash-metric__value"
-                >{{ validTodayOrders.length }}<small> 笔</small></strong
+                >{{ scopedOrders.length }}<small> 笔</small></strong
               >
-              <span class="dash-metric__note">累计 {{ orders.length }} 笔订单</span>
+              <span class="dash-metric__note">
+                {{
+                  period === 'all'
+                    ? `其中今日 ${validTodayOrders.length} 笔`
+                    : `累计有效 ${validAllOrders.length} 笔订单`
+                }}
+              </span>
             </div>
           </article>
 
           <article class="dash-metric dash-metric--warm" data-testid="dash-metric-revenue">
             <span class="dash-metric__icon"><AppIcon name="Wallet" :size="21" /></span>
             <div class="dash-metric__body">
-              <span class="dash-metric__label">今日营业额</span>
-              <strong class="dash-metric__value">¥{{ todayRevenue.toFixed(2) }}</strong>
-              <span class="dash-metric__note">按有效订单金额统计</span>
+              <span class="dash-metric__label">{{
+                period === 'all' ? '累计营业额' : '今日营业额'
+              }}</span>
+              <strong class="dash-metric__value">¥{{ scopedRevenue.toFixed(2) }}</strong>
+              <span class="dash-metric__note">
+                {{
+                  period === 'today' && allRevenue !== scopedRevenue
+                    ? `累计营业额 ¥${allRevenue.toFixed(2)}`
+                    : '按有效订单金额统计'
+                }}
+              </span>
             </div>
           </article>
 
           <article class="dash-metric dash-metric--blue" data-testid="dash-metric-ticket">
             <span class="dash-metric__icon"><AppIcon name="ReceiptText" :size="21" /></span>
             <div class="dash-metric__body">
-              <span class="dash-metric__label">客单价</span>
-              <strong class="dash-metric__value">¥{{ avgTicket.toFixed(2) }}</strong>
-              <span class="dash-metric__note">营业额 ÷ 有效订单数</span>
+              <span class="dash-metric__label">{{
+                period === 'all' ? '累计客单价' : '客单价'
+              }}</span>
+              <strong class="dash-metric__value">¥{{ scopedAvgTicket.toFixed(2) }}</strong>
+              <span class="dash-metric__note">
+                {{
+                  period === 'today' && !scopedOrders.length && validAllOrders.length
+                    ? `累计客单价 ¥${allAvgTicket.toFixed(2)}`
+                    : '营业额 ÷ 有效订单数'
+                }}
+              </span>
             </div>
           </article>
 
@@ -243,8 +331,10 @@ export default {
                 <div class="dash-hot__name">
                   <strong>{{ item.name }}</strong>
                   <span>
-                    {{ item.fallback ? '历史' : '今日' }}销量 {{ item.qty }} 份 ·
-                    {{ item.fallback ? '参考销售额' : '销售额' }} ¥{{ item.amount.toFixed(2) }}
+                    {{ item.fallback ? '历史' : period === 'all' ? '累计' : '今日' }}销量
+                    {{ item.qty }} 份 · {{ item.fallback ? '参考销售额' : '销售额' }} ¥{{
+                      item.amount.toFixed(2)
+                    }}
                   </span>
                 </div>
                 <PriceTag :value="item.amount" size="sm" />

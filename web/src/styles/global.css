@@ -30,8 +30,8 @@ a {
 button:focus-visible,
 a:focus-visible,
 [tabindex]:focus-visible {
-  outline: 3px solid var(--focus-ring);
-  outline-offset: 4px;
+  outline: 2px solid var(--focus-ring);
+  outline-offset: 2px;
 }
 svg {
   flex-shrink: 0;
@@ -86,6 +86,11 @@ fieldset {
   border-radius: var(--radius-sm);
   background: var(--surface);
   color: var(--ink);
+}
+.menu-select:focus-visible {
+  outline: 2px solid var(--forest);
+  outline-offset: -1px;
+  border-color: var(--forest);
 }
 .text-button {
   border: 0;

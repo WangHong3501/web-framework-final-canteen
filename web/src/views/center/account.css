@@ -1,29 +1,51 @@
+.account-app {
+  min-height: calc(100vh - var(--workspace-header-height, 64px));
+  min-height: calc(100dvh - var(--workspace-header-height, 64px));
+  background: var(--canvas);
+}
 .account-app .account-shell {
   max-width: 1440px;
-  margin: auto;
-  padding: 31px 38px 45px;
-  gap: 34px;
-  align-items: stretch;
+  margin: 0 auto;
+  padding: 28px 38px 48px;
+  gap: 28px;
+  align-items: flex-start;
 }
 .account-app .account-aside {
   overflow: visible;
   display: flex;
   flex-direction: column;
+  background: var(--surface);
+  border: 1px solid var(--line);
+  border-radius: 18px;
+  padding: 12px;
+  box-shadow: var(--shadow-1);
+  position: sticky;
+  top: calc(var(--workspace-header-height, 64px) + 24px);
+  align-self: flex-start;
 }
 .account-app .sidebar-identity {
-  padding: 21px 16px 23px;
+  padding: 16px 12px 18px;
   text-align: center;
+  border-bottom: 1px solid var(--line);
 }
 .account-app .sidebar-identity h2 {
   font-size: 16px;
-  margin: 11px 0 4px;
+  margin: 11px 0 6px;
   font-weight: 650;
+  color: var(--ink);
   overflow-wrap: anywhere;
 }
 .account-app .sidebar-identity p {
-  font-size: 11px;
+  font-size: 12px;
   color: var(--muted);
-  margin: 8px 0 0;
+  margin: 7px 0 0;
+}
+.account-app .sidebar-identity__sub {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  gap: 4px;
+  font-size: 11px !important;
 }
 .account-app .role-label {
   display: inline-flex;
@@ -138,6 +160,71 @@
   color: var(--muted);
   margin-top: 15px;
 }
+.account-app .merchant-account-card {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 20px;
+  flex-wrap: wrap;
+  padding: 24px 28px;
+  background: var(--surface);
+  border: 1px solid var(--line);
+  border-radius: 18px;
+  box-shadow: var(--shadow-1);
+}
+.account-app .merchant-account-card__main {
+  display: flex;
+  align-items: center;
+  gap: 18px;
+  min-width: 0;
+}
+.account-app .merchant-account-card__meta {
+  min-width: 0;
+}
+.account-app .merchant-account-card__title {
+  display: flex;
+  align-items: center;
+  gap: 10px;
+  flex-wrap: wrap;
+}
+.account-app .merchant-account-card__title h2 {
+  margin: 0;
+  font-size: 20px;
+  font-weight: 680;
+  color: var(--ink);
+  line-height: 1.3;
+}
+.account-app .merchant-account-card__badge {
+  display: inline-flex;
+  align-items: center;
+  gap: 5px;
+  padding: 3px 10px;
+  border-radius: 999px;
+  background: var(--brand-50);
+  color: var(--forest);
+  font-size: 12px;
+  font-weight: 600;
+}
+.account-app .merchant-account-card__sub {
+  display: flex;
+  align-items: center;
+  flex-wrap: wrap;
+  gap: 8px 18px;
+  margin: 8px 0 0;
+  font-size: 13px;
+  color: var(--muted);
+}
+.account-app .merchant-account-card__sub span {
+  display: inline-flex;
+  align-items: center;
+  gap: 5px;
+}
+.account-app .merchant-account-card__actions {
+  display: flex;
+  align-items: center;
+  gap: 10px;
+  flex-wrap: wrap;
+}
 .account-app .overview-hero {
   display: grid;
   grid-template-columns: 1.1fr 1fr;
@@ -145,10 +232,10 @@
   border-radius: 20px;
   overflow: hidden;
   position: relative;
-  height: 304px;
+  min-height: 248px;
 }
 .account-app .overview-hero__copy {
-  padding: 30px 34px;
+  padding: 28px 34px;
   position: relative;
   z-index: 1;
 }
@@ -177,16 +264,31 @@
 .account-app .button-link {
   display: inline-flex;
   align-items: center;
-  gap: 12px;
+  gap: 8px;
   color: white;
   background: var(--forest);
-  padding: 11px 15px;
-  font-size: 12px;
-  border-radius: 9px;
-  transition: background 0.18s;
+  padding: 10px 16px;
+  font-size: 13px;
+  font-weight: 550;
+  border-radius: 10px;
+  border: 1px solid var(--forest);
+  transition:
+    background 0.18s,
+    border-color 0.18s,
+    color 0.18s;
 }
 .account-app .button-link:hover {
   background: var(--forest-hover);
+  border-color: var(--forest-hover);
+}
+.account-app .button-link--subtle {
+  background: var(--surface);
+  color: var(--forest);
+  border-color: var(--line);
+}
+.account-app .button-link--subtle:hover {
+  background: var(--brand-50);
+  border-color: var(--brand-300);
 }
 .account-app .overview-hero__photo {
   position: relative;
@@ -323,11 +425,114 @@
   display: flex;
   gap: 7px;
   align-items: center;
-  font-size: 11px;
+  font-size: 12px;
   color: var(--muted);
-  padding: 12px 0 0;
+  padding: 14px 0 0;
   border-top: 1px dashed #e6ebde;
   margin-top: 20px;
+}
+.account-app .identity-fill-link {
+  color: var(--forest);
+  font-weight: 500;
+  font-size: 13px;
+}
+.account-app .identity-fill-link:hover {
+  text-decoration: underline;
+}
+.account-app .security-brief {
+  display: flex;
+  align-items: center;
+  gap: 12px;
+  padding: 12px 14px;
+  border-radius: 12px;
+  background: var(--canvas);
+  border: 1px solid var(--line);
+  margin-bottom: 14px;
+}
+.account-app .security-brief__icon {
+  width: 36px;
+  height: 36px;
+  border-radius: 10px;
+  background: var(--brand-50);
+  color: var(--forest);
+  display: grid;
+  place-items: center;
+  flex-shrink: 0;
+}
+.account-app .security-brief strong {
+  display: block;
+  font-size: 13px;
+  color: var(--ink);
+  font-weight: 600;
+}
+.account-app .security-brief p {
+  margin: 2px 0 0;
+  font-size: 12px;
+  color: var(--muted);
+}
+.account-app .security-brief__pill {
+  margin-left: auto;
+  padding: 3px 10px;
+  border-radius: 999px;
+  background: var(--success-100);
+  color: var(--success-600);
+  font-size: 11px;
+  font-weight: 600;
+  white-space: nowrap;
+}
+.account-app .account-shortcuts {
+  display: grid;
+  grid-template-columns: repeat(2, minmax(0, 1fr));
+  gap: 10px;
+}
+.account-app .account-shortcut {
+  display: flex;
+  align-items: center;
+  gap: 10px;
+  padding: 12px;
+  border-radius: 12px;
+  border: 1px solid var(--line);
+  background: var(--surface);
+  transition:
+    border-color 0.18s,
+    background-color 0.18s;
+}
+.account-app .account-shortcut:hover {
+  border-color: var(--brand-300);
+  background: var(--brand-50);
+}
+.account-app .account-shortcut__icon {
+  width: 34px;
+  height: 34px;
+  border-radius: 10px;
+  background: var(--brand-50);
+  color: var(--forest);
+  display: grid;
+  place-items: center;
+  flex-shrink: 0;
+}
+.account-app .account-shortcut__text {
+  min-width: 0;
+  flex: 1;
+}
+.account-app .account-shortcut__text strong {
+  display: block;
+  font-size: 13px;
+  color: var(--ink);
+  font-weight: 600;
+}
+.account-app .account-shortcut__text small {
+  display: block;
+  font-size: 11px;
+  color: var(--muted);
+  margin-top: 2px;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+.account-app .account-shortcut__arrow {
+  color: var(--muted);
+  flex-shrink: 0;
 }
 .account-app .preference-preview {
   text-align: center;
@@ -765,21 +970,41 @@
     padding: 0 0 28px;
     gap: 0;
     flex-direction: column;
+    align-items: stretch;
   }
   .account-app .account-aside {
+    position: static;
     width: 100% !important;
     background: var(--surface);
+    border: 0;
     border-bottom: 1px solid var(--line);
+    border-radius: 0;
+    padding: 0;
+    box-shadow: none;
   }
   .account-app .sidebar-identity {
     display: none;
   }
   .account-app .account-menu {
     display: grid;
-    grid-template-columns: repeat(4, minmax(0, 1fr));
+    grid-template-columns: repeat(auto-fit, minmax(0, 1fr));
     padding: var(--space-2) var(--space-3) 0;
     margin: 0;
     gap: var(--space-1);
+  }
+  .account-app .merchant-account-card {
+    padding: 18px;
+    border-radius: 14px;
+  }
+  .account-app .merchant-account-card__actions {
+    width: 100%;
+  }
+  .account-app .merchant-account-card__actions .button-link {
+    flex: 1;
+    justify-content: center;
+  }
+  .account-app .account-shortcuts {
+    grid-template-columns: 1fr;
   }
   .account-app .account-menu .el-menu-item {
     justify-content: center;

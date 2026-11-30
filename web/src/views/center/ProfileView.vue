@@ -40,6 +40,9 @@ export default {
   },
   computed: {
     ...mapStores(useUserStore),
+    isMerchant() {
+      return this.userStore.isMerchant
+    },
     dirty() {
       return !!this.snapshot && JSON.stringify(this.form) !== this.snapshot
     },
@@ -119,9 +122,15 @@ export default {
   <div ref="page" class="settings-page">
     <div class="page-heading" data-enter>
       <div>
-        <p class="breadcrumb">个人中心 / 个人资料</p>
-        <h1>每一面，都是你。</h1>
-        <p>完善校园名片，让每一次相遇都更熟悉。</p>
+        <p class="breadcrumb">{{ isMerchant ? '账号中心 / 档口资料' : '个人中心 / 个人资料' }}</p>
+        <h1>{{ isMerchant ? '档口资料与联系方式' : '每一面，都是你。' }}</h1>
+        <p>
+          {{
+            isMerchant
+              ? '维护档口展示名称、联系手机与邮箱，方便师生和管理员沟通。'
+              : '完善校园名片，让每一次相遇都更熟悉。'
+          }}
+        </p>
       </div>
     </div>
     <StateNotice
@@ -132,7 +141,9 @@ export default {
       @retry="load"
     />
     <div v-else class="settings-grid" data-enter>
-      <SectionPanel title="我的个人资料" subtitle="昵称与联系方式由你管理"
+      <SectionPanel
+        :title="isMerchant ? '档口基本资料' : '我的个人资料'"
+        :subtitle="isMerchant ? '档口展示名与联系方式可随时更新' : '昵称与联系方式由你管理'"
         ><el-skeleton v-if="loading" :rows="7" animated /><el-form
           v-else
           ref="profileForm"
@@ -146,8 +157,8 @@ export default {
           <div class="avatar-editor">
             <UserAvatar :name="form.displayName" :tone="form.avatarTone" :size="76" />
             <div>
-              <strong>选一个今天的好心情色</strong>
-              <p>简单一点，也很有辨识度。</p>
+              <strong>{{ isMerchant ? '档口标识色' : '选一个今天的好心情色' }}</strong>
+              <p>{{ isMerchant ? '用于账号头像与工作台展示。' : '简单一点，也很有辨识度。' }}</p>
               <div class="avatar-choices">
                 <UserAvatar
                   v-for="tone in tones"
@@ -163,33 +174,33 @@ export default {
             </div>
           </div>
           <div class="form-grid">
-            <el-form-item label="昵称" prop="displayName"
+            <el-form-item :label="isMerchant ? '档口名称' : '昵称'" prop="displayName"
               ><el-input
                 v-model="form.displayName"
-                placeholder="怎么称呼你？"
+                :placeholder="isMerchant ? '请输入档口展示名称' : '怎么称呼你？'"
                 maxlength="20"
                 show-word-limit
                 autocomplete="nickname" /></el-form-item
-            ><el-form-item :label="userStore.isMerchant ? '商家账号' : '学号'"
+            ><el-form-item :label="isMerchant ? '商家账号' : '学号'"
               ><el-input
                 :model-value="userStore.user?.studentId || userStore.user?.account"
                 disabled
               /><span class="field-note">身份信息由校园账户统一管理</span></el-form-item
-            ><el-form-item label="手机号" prop="phone"
+            ><el-form-item :label="isMerchant ? '联系电话' : '手机号'" prop="phone"
               ><el-input
                 v-model="form.phone"
                 placeholder="选填，用于联系"
                 maxlength="11"
                 autocomplete="tel"
                 inputmode="tel" /></el-form-item
-            ><el-form-item label="邮箱" prop="email"
+            ><el-form-item :label="isMerchant ? '联系邮箱' : '邮箱'" prop="email"
               ><el-input
                 v-model="form.email"
-                placeholder="选填，你常用的邮箱"
+                placeholder="选填，常用联系邮箱"
                 maxlength="100"
                 autocomplete="email" /></el-form-item
-            ><el-form-item label="常去食堂" prop="canteen"
-              ><el-select v-model="form.canteen" aria-label="常去食堂"
+            ><el-form-item :label="isMerchant ? '所属食堂' : '常去食堂'" prop="canteen"
+              ><el-select v-model="form.canteen" :aria-label="isMerchant ? '所属食堂' : '常去食堂'"
                 ><el-option
                   v-for="canteen in ['第一食堂', '第二食堂', '风味食堂']"
                   :key="canteen"
@@ -201,18 +212,26 @@ export default {
             <AppIcon name="CircleAlert" :size="17" />{{ saveError }}
           </p>
           <div class="form-actions">
-            <el-button type="primary" native-type="submit" :loading="saving" :disabled="!dirty"
-              >保存个人资料</el-button
-            ><el-button :disabled="!dirty || saving" @click="reset">取消修改</el-button
+            <el-button type="primary" native-type="submit" :loading="saving" :disabled="!dirty">{{
+              isMerchant ? '保存档口资料' : '保存个人资料'
+            }}</el-button><el-button :disabled="!dirty || saving" @click="reset">取消修改</el-button
             ><span v-if="dirty" class="unsaved-note">有尚未保存的修改</span>
           </div>
         </el-form></SectionPanel
       >
       <aside class="settings-aside">
         <div class="gentle-note">
-          <span class="gentle-note__icon"><AppIcon name="CircleUserRound" :size="28" /></span>
-          <h2>把校园名片补充完整</h2>
-          <p>一个熟悉的昵称、一处常去的食堂，让你的食光更有归属感。</p>
+          <span class="gentle-note__icon"
+            ><AppIcon :name="isMerchant ? 'Store' : 'CircleUserRound'" :size="28"
+          /></span>
+          <h2>{{ isMerchant ? '保持档口信息完整' : '把校园名片补充完整' }}</h2>
+          <p>
+            {{
+              isMerchant
+                ? '补充档口联系电话与邮箱，方便订单异常时及时联系。'
+                : '一个熟悉的昵称、一处常去的食堂，让你的食光更有归属感。'
+            }}
+          </p>
           <div class="completion-line">
             <span>资料完整度</span><strong>{{ userStore.profileCompletion }}%</strong>
           </div>
@@ -222,7 +241,13 @@ export default {
         </div>
         <div class="aside-hint">
           <AppIcon name="ShieldCheck" :size="19" />
-          <p>学号和登录身份不可在此修改。如有信息错误，请联系校园账户管理员。</p>
+          <p>
+            {{
+              isMerchant
+                ? '商家账号和绑定档口不可在此修改。如需变更，请联系校园食堂管理员。'
+                : '学号和登录身份不可在此修改。如有信息错误，请联系校园账户管理员。'
+            }}
+          </p>
         </div>
       </aside>
     </div>

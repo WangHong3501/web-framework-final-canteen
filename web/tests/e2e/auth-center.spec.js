@@ -150,12 +150,7 @@ test('商家可切换档口账号，退出后回退仍受路由守卫保护', as
   await expect(page.locator('.admin-subtitle')).toContainText('轻食小站')
   await expect(page.getByRole('link', { name: '招牌红烧肉饭', exact: true })).toHaveCount(0)
   await nav.getByRole('link', { name: '账号', exact: true }).click()
-  await expect(page.getByRole('menuitem')).toHaveText([
-    '食光概览',
-    '个人资料',
-    '用餐偏好',
-    '账号安全',
-  ])
+  await expect(page.getByRole('menuitem')).toHaveText(['账号概览', '档口资料', '账号安全'])
   await page.getByRole('button', { name: '退出登录', exact: true }).click()
   await page
     .locator('.el-message-box')
