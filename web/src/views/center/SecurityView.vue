@@ -113,9 +113,15 @@ export default {
   <div ref="page" class="settings-page">
     <div class="page-heading" data-enter>
       <div>
-        <p class="breadcrumb">个人中心 / 账号安全</p>
+        <p class="breadcrumb">{{ userStore.isMerchant ? '账号中心' : '个人中心' }} / 账号安全</p>
         <h1>安心，才有好食光。</h1>
-        <p>管理登录与密码，守护你的校园账户。</p>
+        <p>
+          {{
+            userStore.isMerchant
+              ? '管理档口账号登录密码与在线设备，保障经营数据安全。'
+              : '管理登录与密码，守护你的校园账户。'
+          }}
+        </p>
       </div>
     </div>
     <div class="settings-grid" data-enter>
