@@ -4,6 +4,7 @@ import '@/styles/admin-dashboard.css'
 import { ordersApi } from '@/api/orders'
 import { requestMessage } from '@/api/http'
 import { useUserStore } from '@/stores/user'
+import { startLiveSync } from '@/utils/live-sync'
 import AppIcon from '@/components/ui/AppIcon.vue'
 import SectionPanel from '@/components/ui/SectionPanel.vue'
 import PriceTag from '@/components/ui/PriceTag.vue'
@@ -158,6 +159,10 @@ export default {
   },
   mounted() {
     this.load()
+    this._stopSync = startLiveSync(() => this.refreshSilent(), { interval: 5000 })
+  },
+  beforeUnmount() {
+    this._stopSync?.()
   },
   methods: {
     image(src) {
@@ -178,6 +183,16 @@ export default {
       } finally {
         this.loading = false
       }
+    },
+    async refreshSilent() {
+      const stallId = this.user.user?.stallId
+      if (this.loading || !this.user.isAuthenticated || !stallId) return
+      const [orders, dishes] = await Promise.all([
+        ordersApi.list(),
+        dishesApi.list({ stallId, manage: '1' }),
+      ])
+      if (Array.isArray(orders)) this.orders = orders.filter((order) => order.ownStall)
+      if (Array.isArray(dishes)) this.dishes = dishes
     },
   },
 }
