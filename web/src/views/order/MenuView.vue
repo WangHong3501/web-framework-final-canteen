@@ -5,6 +5,7 @@ import { dishesApi } from '@/api/dishes'
 import { requestMessage } from '@/api/http'
 import { useCartStore } from '@/stores/cart'
 import { useUserStore } from '@/stores/user'
+import { startLiveSync } from '@/utils/live-sync'
 import OrderShell from '@/components/order/OrderShell.vue'
 import DishStallTabs from '@/components/dishes/DishStallTabs.vue'
 import MenuResults from '@/components/dishes/MenuResults.vue'
@@ -143,6 +144,10 @@ export default {
   },
   mounted() {
     this.loadMenu()
+    this._stopSync = startLiveSync(() => this.refreshSilent(), { interval: 6000 })
+  },
+  beforeUnmount() {
+    this._stopSync?.()
   },
   methods: {
     async loadMenu() {
@@ -163,6 +168,12 @@ export default {
       } finally {
         this.loading = false
       }
+    },
+    async refreshSilent() {
+      if (this.loading || !this.userStore.isAuthenticated) return
+      const [stalls, dishes] = await Promise.all([dishesApi.stalls(), dishesApi.list()])
+      if (Array.isArray(stalls)) this.stalls = stalls
+      if (Array.isArray(dishes)) this.dishes = dishes
     },
     soldOut(dish) {
       return isDishSoldOut(dish)

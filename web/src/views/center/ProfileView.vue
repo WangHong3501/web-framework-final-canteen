@@ -73,10 +73,14 @@ export default {
   },
   async beforeRouteLeave() {
     if (!this.dirty || !this.userStore.isAuthenticated) return true
-    return ElMessageBox.confirm('资料还未保存，确定离开当前页面吗？', '保留修改？', {
-      confirmButtonText: '离开页面',
-      cancelButtonText: '继续编辑',
-    })
+    return ElMessageBox.confirm(
+      `${this.isMerchant ? '档口资料' : '资料'}还未保存，确定离开当前页面吗？`,
+      '保留修改？',
+      {
+        confirmButtonText: '离开页面',
+        cancelButtonText: '继续编辑',
+      },
+    )
       .then(() => true)
       .catch(() => false)
   },
@@ -103,7 +107,7 @@ export default {
           displayName: this.form.displayName.trim(),
         })
         this.snapshot = JSON.stringify(this.form)
-        ElMessage.success('个人资料已保存')
+        ElMessage.success(this.isMerchant ? '档口资料已保存' : '个人资料已保存')
       } catch (error) {
         this.saveError = requestMessage(error)
       } finally {

@@ -5,6 +5,7 @@ import { ordersApi } from '@/api/orders'
 import { dishesApi } from '@/api/dishes'
 import { requestMessage } from '@/api/http'
 import { useUserStore } from '@/stores/user'
+import { startLiveSync } from '@/utils/live-sync'
 import { STATUS_LABEL, STATUS_TYPE, formatOrderTime } from '@/shared/order'
 import { resolveDishImage, isDishSoldOut } from '@/components/dishes/dish-meta'
 import AppIcon from '@/components/ui/AppIcon.vue'
@@ -47,6 +48,10 @@ export default {
   mounted() {
     this.load()
     this.loadSuggestions()
+    this._stopSync = startLiveSync(() => this.refreshSilent(), { interval: 5000 })
+  },
+  beforeUnmount() {
+    this._stopSync?.()
   },
   methods: {
     formatTime: formatOrderTime,
@@ -63,6 +68,11 @@ export default {
       } finally {
         this.loading = false
       }
+    },
+    async refreshSilent() {
+      if (this.loading || this.actingId || !this.user.isAuthenticated) return
+      const next = await ordersApi.list()
+      if (Array.isArray(next)) this.orders = next
     },
     async loadSuggestions() {
       try {

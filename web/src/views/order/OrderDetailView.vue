@@ -4,6 +4,7 @@ import { ElMessage } from 'element-plus'
 import { ordersApi } from '@/api/orders'
 import { requestMessage } from '@/api/http'
 import { useUserStore } from '@/stores/user'
+import { startLiveSync } from '@/utils/live-sync'
 import { STATUS_LABEL, formatOrderTime } from '@/shared/order'
 import { mealLabel, resolveDishImage } from '@/components/dishes/dish-meta'
 import AppIcon from '@/components/ui/AppIcon.vue'
@@ -22,6 +23,12 @@ export default {
   }),
   computed: { user: () => useUserStore() },
   watch: { '$route.params.id': { immediate: true, handler: 'load' } },
+  mounted() {
+    this._stopSync = startLiveSync(() => this.refreshSilent(), { interval: 4000 })
+  },
+  beforeUnmount() {
+    this._stopSync?.()
+  },
   methods: {
     formatTime: formatOrderTime,
     mealLabel,
@@ -41,6 +48,13 @@ export default {
       } finally {
         if (id === this.$route.params.id) this.loading = false
       }
+    },
+    async refreshSilent() {
+      const id = this.$route.params.id
+      if (this.loading || this.acting || !this.user.isAuthenticated || !this.order || !id) return
+      if (['completed', 'refunded'].includes(this.order.status)) return
+      const latest = await ordersApi.detail(id)
+      if (id === this.$route.params.id && latest) this.order = latest
     },
     async save(dishId, stars) {
       if (!this.order || this.acting) return
