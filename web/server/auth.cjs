@@ -123,14 +123,15 @@ function registerAuth(server, db, options = {}) {
   })
   server.get('/me', requireSession, (req, res) => res.json(publicUser(req.auth.user)))
   server.get('/me/summary', requireSession, (req, res) => {
-    const orders = db
-      .get('orders')
-      .value()
-      .filter((order) =>
-        req.auth.user.role === 'merchant'
-          ? options.ownsOrder(order, req.auth.user)
-          : String(order.userId) === String(req.auth.user.id),
-      )
+    const rawOrders = db.get('orders').value()
+    const orders =
+      req.auth.user.role === 'merchant'
+        ? rawOrders
+            .filter((order) => options.ownsOrder(order, req.auth.user))
+            .map((order) =>
+              options.presentOrder ? options.presentOrder(order, req.auth.user) : order,
+            )
+        : rawOrders.filter((order) => String(order.userId) === String(req.auth.user.id))
     return res.json({
       totalOrders: orders.length,
       pendingOrders: orders.filter((order) => order.status === 'pending').length,

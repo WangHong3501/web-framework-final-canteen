@@ -378,15 +378,15 @@ export default {
             </template>
           </el-table-column>
 
-          <el-table-column label="分类" width="110">
+          <el-table-column label="分类" width="96">
             <template #default="{ row }">{{ row.category }}</template>
           </el-table-column>
 
-          <el-table-column label="餐次" width="82">
+          <el-table-column label="餐次" width="72">
             <template #default="{ row }">{{ mealText(row.meal) }}</template>
           </el-table-column>
 
-          <el-table-column label="价格" width="128">
+          <el-table-column label="价格" min-width="206">
             <template #default="{ row }">
               <PriceTag :value="row.price" :original="row.originalPrice" size="sm" />
             </template>
@@ -582,7 +582,7 @@ export default {
   overflow-x: auto;
 }
 .admin-table {
-  min-width: 880px;
+  min-width: 920px;
   border-radius: var(--radius-xl);
   overflow: hidden;
   border: 1px solid var(--line);

@@ -45,18 +45,18 @@ export default {
   computed: {
     user: () => useUserStore(),
     validAllOrders() {
-      return this.orders.filter((order) => order.status !== 'refunded')
+      return this.orders.filter((order) => !['pending', 'refunded'].includes(order.status))
     },
     todayOrders() {
       const today = dateKey(new Date())
       return this.orders.filter(
         (order) =>
           dateKey(order.createdAt) === today ||
-          (order.status !== 'refunded' && dateKey(order.updatedAt) === today),
+          (!['pending', 'refunded'].includes(order.status) && dateKey(order.updatedAt) === today),
       )
     },
     validTodayOrders() {
-      return this.todayOrders.filter((order) => order.status !== 'refunded')
+      return this.todayOrders.filter((order) => !['pending', 'refunded'].includes(order.status))
     },
     scopedOrders() {
       return this.period === 'all' ? this.validAllOrders : this.validTodayOrders
@@ -76,8 +76,16 @@ export default {
       return this.scopedOrders.length ? round2(this.scopedRevenue / this.scopedOrders.length) : 0
     },
     activeCount() {
-      return this.orders.filter((order) => ['pending', 'preparing', 'ready'].includes(order.status))
-        .length
+      return this.orders.filter((order) => ['preparing', 'ready'].includes(order.status)).length
+    },
+    pendingRefundOrders() {
+      return this.orders.filter((order) => order.refundStatus === 'requested')
+    },
+    refundedTotal() {
+      const cents = this.orders
+        .filter((order) => order.status === 'refunded' && !order.cancelledUnpaid)
+        .reduce((sum, order) => sum + toCents(order.refundAmount || order.total), 0)
+      return round2(cents / 100)
     },
     ownDishes() {
       const stallId = this.user.user?.stallId
@@ -273,6 +281,28 @@ export default {
           </span>
         </div>
 
+        <div
+          v-if="pendingRefundOrders.length"
+          class="dash-refund-alert"
+          role="status"
+          data-testid="dash-refund-alert"
+        >
+          <div class="dash-refund-alert__copy">
+            <AppIcon name="Undo2" :size="18" />
+            <span>
+              当前有 <strong>{{ pendingRefundOrders.length }} 笔</strong> 学生退款申请待本档口处理
+            </span>
+          </div>
+          <el-button
+            size="small"
+            type="danger"
+            plain
+            @click="$router.push({ path: '/orders', query: { filter: 'refunded' } })"
+          >
+            去处理退款
+          </el-button>
+        </div>
+
         <section class="dash-metrics" aria-label="经营指标">
           <article class="dash-metric" data-testid="dash-metric-orders">
             <span class="dash-metric__icon"><AppIcon name="ShoppingBag" :size="21" /></span>
@@ -369,7 +399,13 @@ export default {
               <li v-for="item in statusStats" :key="item.key">
                 <div class="dash-status__top">
                   <StatusTag :type="item.type" :text="item.label" size="sm" dot />
-                  <strong>{{ item.count }} 笔 · {{ item.percent }}%</strong>
+                  <strong>
+                    {{ item.count }} 笔
+                    <template v-if="item.key === 'refunded' && item.count > 0">
+                      · ¥{{ refundedTotal.toFixed(2) }}
+                    </template>
+                    · {{ item.percent }}%
+                  </strong>
                 </div>
                 <div
                   class="dash-status__track"
@@ -379,7 +415,11 @@ export default {
                   aria-valuemin="0"
                   aria-valuemax="100"
                 >
-                  <span class="dash-status__fill" :style="{ width: `${item.percent}%` }"></span>
+                  <span
+                    class="dash-status__fill"
+                    :class="{ 'dash-status__fill--danger': item.key === 'refunded' }"
+                    :style="{ width: `${item.percent}%` }"
+                  ></span>
                 </div>
               </li>
             </ul>

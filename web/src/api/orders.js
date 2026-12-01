@@ -11,6 +11,37 @@ export const ordersApi = {
       .put(`/orders/${encodeURIComponent(id)}/ratings/${encodeURIComponent(dishId)}`, { stars })
       .then((res) => res.data),
   update: (id, payload) => http.put(`/orders/${id}`, payload).then((res) => res.data),
-  confirm: (id) => http.put(`/orders/${id}`, { action: 'confirm' }).then((res) => res.data),
+  confirm: (id, stallId) =>
+    http
+      .put(`/orders/${id}`, stallId ? { action: 'confirm', stallId } : { action: 'confirm' })
+      .then((res) => res.data),
   advance: (id) => http.put(`/orders/${id}`, { action: 'next' }).then((res) => res.data),
+  pay: (id, paymentMethod = 'campus_card') =>
+    http.put(`/orders/${id}`, { action: 'pay', paymentMethod }).then((res) => res.data),
+  cancel: (id, reason = '') =>
+    http.put(`/orders/${id}`, { action: 'cancel', reason }).then((res) => res.data),
+  delay: (id, { minutes, reason = '' }) =>
+    http.put(`/orders/${id}`, { action: 'delay', minutes, reason }).then((res) => res.data),
+  requestRefund: (id, { stallId = '', reason = '' } = {}) =>
+    http
+      .put(
+        `/orders/${id}`,
+        stallId
+          ? { action: 'refund_request', stallId, reason }
+          : { action: 'refund_request', reason },
+      )
+      .then((res) => res.data),
+  cancelRefund: (id, stallId = '') =>
+    http
+      .put(
+        `/orders/${id}`,
+        stallId ? { action: 'refund_cancel', stallId } : { action: 'refund_cancel' },
+      )
+      .then((res) => res.data),
+  approveRefund: (id, { reason = '' } = {}) =>
+    http.put(`/orders/${id}`, { action: 'refund_approve', reason }).then((res) => res.data),
+  rejectRefund: (id, { reason = '' } = {}) =>
+    http.put(`/orders/${id}`, { action: 'refund_reject', reason }).then((res) => res.data),
+  directRefund: (id, { reason = '' } = {}) =>
+    http.put(`/orders/${id}`, { action: 'refund', reason }).then((res) => res.data),
 }
