@@ -2,6 +2,8 @@
 
 核查日期为 2026-11-23。复查从 GitHub `main` 的 [f4edce6](https://github.com/WangHong3501/web-framework-final-canteen/commit/f4edce6065618af1ef25ac855f15a6604c5723bc) 开始。依据为[题目册 G5 与 T1–T7](../期末大作业-小组项目题目册（六组六题）.md)、[答辩评分表](../期末大作业-答辩评分表.docx)和[实验报告模板](../期末大作业-WEB前端框架技术-实验报告模板.docx)。终版程序提交为 [7c4bf0a](https://github.com/WangHong3501/web-framework-final-canteen/commit/7c4bf0a)。本页记录可复验的证据，正式评分由教师确定。
 
+> 2026-12-01 增量：订单流程补齐跨档口分出货、备餐倒计时延时、退款闭环与轻量化模拟支付；最新用例为 `npm test` 63/63、`npm run test:e2e` 19/19。本页其余内容仍记录 2026-11-23 的终版审查。
+
 ## 原有差距与整改
 
 | 复查发现 | 终版行为 | 如何核对 |
