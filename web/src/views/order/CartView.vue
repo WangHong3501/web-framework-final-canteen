@@ -11,16 +11,21 @@ import { dishesApi } from '@/api/dishes'
 import { requestMessage } from '@/api/http'
 import { useCartStore } from '@/stores/cart'
 import { DISH_MEALS, resolveDishImage } from '@/components/dishes/dish-meta'
+import { PAYMENT_METHODS } from '@/shared/order'
 import AppIcon from '@/components/ui/AppIcon.vue'
 import PriceTag from '@/components/ui/PriceTag.vue'
 import EmptyState from '@/components/ui/EmptyState.vue'
 import StallPicker from '@/components/order/StallPicker.vue'
+const ALL_STALLS_KEY = '__ALL__'
+
 export default {
   components: { OrderShell, PhoneFrame, SubmitBar, AppIcon, PriceTag, EmptyState, StallPicker },
   inject: ['compactLayout'],
   data: () => ({
     selectedKey: '',
     remarks: new Map(),
+    paymentMethod: 'campus_card',
+    paymentMethods: PAYMENT_METHODS,
     submitting: false,
     errorMsg: '',
     stalls: [],
@@ -34,10 +39,32 @@ export default {
     compactCheckout() {
       return this.compactLayout || this.phonePreview
     },
+    combinedOption() {
+      if (this.cart.byStall.length <= 1) return null
+      return {
+        key: ALL_STALLS_KEY,
+        stall: `合并下单（全部 ${this.cart.byStall.length} 个档口）`,
+        items: this.cart.items,
+        count: this.cart.count,
+        subtotalCents: this.cart.totalCents,
+        subtotal: this.cart.total,
+        isCombined: true,
+        stalls: this.cart.byStall.map((g) => g.stall),
+      }
+    },
     group() {
-      return this.cart.byStall.find((item) => item.key === this.selectedKey) || this.cart.byStall[0]
+      if (this.cart.byStall.length > 1) {
+        if (this.selectedKey === ALL_STALLS_KEY || !this.selectedKey) return this.combinedOption
+        return (
+          this.cart.byStall.find((item) => item.key === this.selectedKey) || this.combinedOption
+        )
+      }
+      return this.cart.byStall[0]
     },
     pickupSite() {
+      if (this.group?.isCombined) {
+        return `${this.group.stalls.join(' / ')} · 各档口分别出餐取餐`
+      }
       const stall = this.stalls.find(
         (item) => item.id === this.group?.key || item.name === this.group?.stall,
       )
@@ -86,20 +113,26 @@ export default {
       this.remarks.clear()
       this.errorMsg = ''
     },
-    async submitOrder() {
+    async submitOrder(payNow = true) {
       if (!this.group || this.submitting) return
+      const immediate = payNow !== false
       this.submitting = true
       this.errorMsg = ''
       const groupKey = this.group.key
       const ownerId = this.cart.ownerId
       const checkoutRoute = this.$route
       try {
-        const { payload, key } = this.cart.beginCheckout(this.group, this.remark)
+        const extra = immediate
+          ? { payNow: true, paymentMethod: this.paymentMethod }
+          : { payNow: false }
+        const { payload, key } = this.cart.beginCheckout(this.group, this.remark, extra)
         const order = await ordersApi.create(payload, key)
         if (this.cart.ownerId !== ownerId) return
         this.cart.consume(payload.items, groupKey)
         this.remarks.delete(groupKey)
-        ElMessage.success('下单成功，正在为你备餐')
+        ElMessage.success(
+          immediate ? '支付成功，档口正在为你备餐' : '订单已创建，请在 15 分钟内完成支付',
+        )
         if (this.$route === checkoutRoute) {
           await this.$router.push({ name: 'order-detail', params: { id: order.id } })
         }
@@ -146,6 +179,7 @@ export default {
       <StallPicker
         v-if="cart.byStall.length > 1"
         :groups="cart.byStall"
+        :combined-option="combinedOption"
         :model-value="group.key"
         :disabled="submitting"
         @update:model-value="selectStall"
@@ -157,13 +191,15 @@ export default {
             v-for="stallGroup in cart.byStall"
             :key="stallGroup.key"
             class="stall-block"
-            :class="{ 'stall-block--selected': stallGroup.key === group.key }"
+            :class="{
+              'stall-block--selected': group.isCombined || stallGroup.key === group.key,
+            }"
           >
             <header class="stall-block__head">
               <span class="stall-block__icon"><AppIcon name="Store" :size="16" /></span>
               <strong>{{ stallGroup.stall }}</strong>
               <span
-                v-if="cart.byStall.length > 1 && stallGroup.key === group.key"
+                v-if="cart.byStall.length > 1 && (group.isCombined || stallGroup.key === group.key)"
                 class="stall-block__state"
                 >本次结算</span
               >
@@ -247,6 +283,23 @@ export default {
               placeholder="例如：少放辣、不要香菜…"
             />
           </div>
+          <div class="pay-method-block">
+            <span class="pay-method-block__label">模拟支付方式</span>
+            <div class="pay-method-grid" role="group" aria-label="选择模拟支付方式">
+              <button
+                v-for="method in paymentMethods"
+                :key="method.key"
+                type="button"
+                class="pay-method-chip"
+                :class="{ 'is-active': paymentMethod === method.key }"
+                :aria-pressed="paymentMethod === method.key"
+                :disabled="submitting"
+                @click="paymentMethod = method.key"
+              >
+                {{ method.label }}
+              </button>
+            </div>
+          </div>
           <div v-if="!compactCheckout" class="summary-total">
             <span>应付合计</span>
             <PriceTag :value="group.subtotal" size="lg" />
@@ -259,12 +312,21 @@ export default {
             type="primary"
             class="submit-btn"
             :loading="submitting"
-            @click="submitOrder"
+            @click="submitOrder(true)"
           >
             提交订单
           </el-button>
+          <el-button
+            plain
+            class="submit-later-btn"
+            data-testid="submit-unpaid-btn"
+            :disabled="submitting"
+            @click="submitOrder(false)"
+          >
+            先下单，稍后支付
+          </el-button>
           <p class="summary-hint">
-            <AppIcon name="Ticket" :size="14" /> 下单后可在订单中查看取餐码
+            <AppIcon name="Ticket" :size="14" /> 立即支付自动生成取餐码，稍后支付保留 15 分钟
           </p>
         </aside>
       </div>
@@ -278,7 +340,7 @@ export default {
         label="本单合计"
         button-text="提交订单"
         button-color="var(--forest)"
-        @submit="submitOrder"
+        @submit="submitOrder(true)"
       >
         <span class="cart-submit-bar__stall">{{ group.stall }}</span>
       </SubmitBar>
@@ -556,6 +618,42 @@ export default {
   color: var(--forest);
   font-size: var(--fs-13);
   font-weight: var(--fw-semibold);
+}
+.pay-method-block {
+  display: flex;
+  flex-direction: column;
+  gap: 6px;
+}
+.pay-method-block__label {
+  font-size: var(--fs-12);
+  font-weight: var(--fw-medium);
+  color: var(--muted);
+}
+.pay-method-grid {
+  display: grid;
+  grid-template-columns: repeat(3, minmax(0, 1fr));
+  gap: 6px;
+}
+.pay-method-chip {
+  min-height: 34px;
+  padding: 4px 6px;
+  border-radius: var(--radius-md);
+  border: 1px solid var(--line);
+  background: var(--canvas);
+  color: var(--ink);
+  font-size: var(--fs-12);
+  font-weight: var(--fw-medium);
+  white-space: nowrap;
+}
+.pay-method-chip.is-active {
+  background: var(--brand-50);
+  border-color: var(--forest);
+  color: var(--forest);
+  font-weight: var(--fw-semibold);
+}
+.submit-later-btn {
+  width: 100%;
+  margin-left: 0 !important;
 }
 @media (max-width: 900px) {
   .cart-layout {

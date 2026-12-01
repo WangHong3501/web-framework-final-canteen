@@ -46,11 +46,14 @@ export default {
 <style scoped>
 .price-tag {
   display: inline-flex;
+  flex-wrap: wrap;
   align-items: baseline;
-  gap: 1px;
+  column-gap: 6px;
+  row-gap: 4px;
   color: var(--danger-600);
   font-variant-numeric: tabular-nums;
-  line-height: 1;
+  line-height: 1.1;
+  max-width: 100%;
 }
 
 .price-tag__sym {
@@ -78,15 +81,14 @@ export default {
 }
 
 .price-tag__original {
-  margin-left: var(--space-2);
   font-size: var(--fs-12);
   color: var(--gray-400);
   text-decoration: line-through;
+  white-space: nowrap;
 }
 
 .price-tag__badge {
-  margin-left: var(--space-2);
-  padding: 1px 6px;
+  padding: 2px 6px;
   border-radius: var(--radius-xs);
   font-size: var(--fs-10);
   font-weight: var(--fw-semibold);

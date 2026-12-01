@@ -138,8 +138,8 @@ export const useCartStore = defineStore('cart', {
       this.meal = meal
     },
     /** 生成下单载荷，价格由服务端重新核算，这里只提交数量 */
-    beginCheckout(group, remark) {
-      const payload = this.payload(remark, group.items)
+    beginCheckout(group, remark, extra = {}) {
+      const payload = { ...this.payload(remark, group.items), ...extra }
       const signature = JSON.stringify(payload)
       if (this.attempts[group.key]?.signature !== signature) {
         const bytes = crypto.getRandomValues(new Uint8Array(16))

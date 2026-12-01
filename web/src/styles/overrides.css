@@ -60,6 +60,33 @@
   --el-button-disabled-text-color: #ffffff;
 }
 
+.el-button--danger:not(.is-plain):not(.is-text):not(.is-link) {
+  --el-button-text-color: var(--white);
+  --el-button-hover-text-color: var(--white);
+  --el-button-active-text-color: var(--white);
+  --el-button-bg-color: var(--danger-600);
+  --el-button-border-color: var(--danger-600);
+  --el-button-hover-bg-color: #8f322b;
+  --el-button-hover-border-color: #8f322b;
+  --el-button-active-bg-color: #7a2923;
+  --el-button-active-border-color: #7a2923;
+  --el-button-disabled-bg-color: var(--danger-line);
+  --el-button-disabled-border-color: var(--danger-line);
+  --el-button-disabled-text-color: #ffffff;
+}
+
+.el-button--danger.is-plain {
+  --el-button-text-color: var(--danger-600);
+  --el-button-bg-color: var(--white);
+  --el-button-border-color: var(--danger-line);
+  --el-button-hover-text-color: var(--danger-600);
+  --el-button-hover-bg-color: var(--danger-100);
+  --el-button-hover-border-color: var(--danger-600);
+  --el-button-active-text-color: var(--danger-600);
+  --el-button-active-bg-color: var(--danger-100);
+  --el-button-active-border-color: var(--danger-600);
+}
+
 .el-button.is-loading {
   opacity: 0.82;
   cursor: progress;

@@ -167,6 +167,26 @@ test('档口商家工作台支持只看本档口、上下架 PUT 与 Dialog 增�
   await expect(rows.filter({ hasText: '砂锅鲜虾粥' })).toBeVisible()
   await mealFilter.selectOption('all')
 
+  // 校验所有优惠菜品的「省 ¥X」角标在价格列单元格内完整显示、不被裁切遮挡
+  const clippedBadges = await page.evaluate(() => {
+    const badges = Array.from(
+      document.querySelectorAll('[data-testid="admin-dishes-table"] .price-tag__badge'),
+    )
+    return badges
+      .map((badge) => {
+        const cell = badge.closest('.cell')
+        if (!cell) return null
+        const b = badge.getBoundingClientRect()
+        const c = cell.getBoundingClientRect()
+        const clipped = b.right > c.right + 1 || cell.scrollWidth > cell.clientWidth + 1
+        return clipped
+          ? { text: badge.textContent?.trim(), bRight: b.right, cRight: c.right }
+          : null
+      })
+      .filter(Boolean)
+  })
+  expect(clippedBadges).toEqual([])
+
   await readyForScreenshot(page)
   await assertAccessible(page, 'admin-dishes')
   await page.screenshot({ path: path.join(shots, 'G5-17-档口菜品管理-桌面.png'), fullPage: true })

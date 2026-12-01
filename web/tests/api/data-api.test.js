@@ -7,6 +7,8 @@ import { startApi, TEST_MERCHANT, TEST_STUDENT } from './helpers/api-harness.mjs
 let api
 let student
 let merchant
+let merchant2
+let merchant3
 let secondStudent
 const { dishes: seedDishes } = JSON.parse(
   fs.readFileSync(new URL('../../db.json', import.meta.url), 'utf8'),
@@ -29,6 +31,8 @@ before(async () => {
   })
   student = await api.login(TEST_STUDENT)
   merchant = await api.login(TEST_MERCHANT)
+  merchant2 = await api.login({ account: 'merchant02', role: 'merchant' })
+  merchant3 = await api.login({ account: 'merchant03', role: 'merchant' })
   secondStudent = await api.login({ account: '32605150602', role: 'student' })
 })
 
@@ -426,7 +430,7 @@ test('订单明细拒绝重复菜品、超量、夹带字段与未知顶层字�
   assert.equal(extraTop.body.code, 'INVALID_FIELDS')
 })
 
-test('售罄菜品和跨档口订单在落库前被拦截', async () => {
+test('售罄菜品在落库前被拦截', async () => {
   const soldOut = await api.request('/orders', {
     method: 'POST',
     token: student,
@@ -434,19 +438,429 @@ test('售罄菜品和跨档口订单在落库前被拦截', async () => {
   })
   assert.equal(soldOut.status, 422)
   assert.equal(soldOut.body.code, 'DISH_SOLD_OUT')
+})
 
-  const mixed = await api.request('/orders', {
-    method: 'POST',
-    token: student,
-    body: {
-      items: [
-        { dishId: 'dish-01', qty: 1 },
-        { dishId: 'dish-03', qty: 1 },
-      ],
-    },
+test('跨档口合单按档口拆分出货，各商家只看且只推进本档口，学生可分档口确认与评价', async () => {
+  const created = await createOrder([
+    { dishId: 'dish-04', qty: 2 }, // stall-1 青禾小厨 15 * 2 = 30
+    { dishId: 'dish-03', qty: 1 }, // stall-3 轻食小站 19.9
+  ])
+  assert.equal(created.isMultiStall, true)
+  assert.equal(created.stallId, 'multi')
+  assert.equal(created.subOrders.length, 2)
+  const sub1 = created.subOrders.find((sub) => sub.stallId === 'stall-1')
+  const sub3 = created.subOrders.find((sub) => sub.stallId === 'stall-3')
+  assert.ok(sub1 && sub3)
+  assert.match(sub1.pickupCode, /^\d{4}$/)
+  assert.match(sub3.pickupCode, /^\d{4}$/)
+  assert.notEqual(sub1.pickupCode, sub3.pickupCode)
+  assert.equal(sub1.total, 30)
+  assert.equal(Number((sub1.total + sub3.total).toFixed(2)), created.total)
+
+  // 商家 1（青禾小厨）只看本档口菜品、金额、取餐码与状态
+  const m1View = await api.request(`/orders/${created.id}`, { token: merchant })
+  assert.equal(m1View.status, 200)
+  assert.equal(m1View.body.ownStall, true)
+  assert.equal(m1View.body.isMultiStall, true)
+  assert.equal(m1View.body.stallId, 'stall-1')
+  assert.deepEqual(
+    m1View.body.items.map((item) => item.dishId),
+    ['dish-04'],
+  )
+  assert.equal(m1View.body.total, 30)
+  assert.equal(m1View.body.orderTotal, created.total)
+  assert.equal(m1View.body.pickupCode, sub1.pickupCode)
+
+  // 商家 3（轻食小站）只看本档口菜品与金额
+  const m3View = await api.request(`/orders/${created.id}`, { token: merchant3 })
+  assert.equal(m3View.status, 200)
+  assert.equal(m3View.body.ownStall, true)
+  assert.equal(m3View.body.stallId, 'stall-3')
+  assert.deepEqual(
+    m3View.body.items.map((item) => item.dishId),
+    ['dish-03'],
+  )
+  assert.equal(m3View.body.total, sub3.total)
+
+  // 无关档口商家 2（麦香面馆）只能只读查看，不能推进或延时
+  const m2View = await api.request(`/orders/${created.id}`, { token: merchant2 })
+  assert.equal(m2View.status, 200)
+  assert.equal(m2View.body.ownStall, false)
+  assert.equal(
+    (
+      await api.request(`/orders/${created.id}`, {
+        method: 'PUT',
+        token: merchant2,
+        body: { action: 'next' },
+      })
+    ).status,
+    403,
+  )
+
+  // 商家 1 通知取餐：仅 stall-1 变为 ready，stall-3 仍保持 preparing
+  const m1Next = await api.request(`/orders/${created.id}`, {
+    method: 'PUT',
+    token: merchant,
+    body: { action: 'next' },
   })
-  assert.equal(mixed.status, 422)
-  assert.equal(mixed.body.code, 'MIXED_STALLS')
+  assert.equal(m1Next.status, 200)
+  assert.equal(m1Next.body.status, 'ready')
+
+  const m3AfterM1 = await api.request(`/orders/${created.id}`, { token: merchant3 })
+  assert.equal(m3AfterM1.body.status, 'preparing')
+
+  const studentMid = await api.request(`/orders/${created.id}`, { token: student })
+  assert.equal(studentMid.body.status, 'ready')
+  assert.equal(studentMid.body.subOrders.find((sub) => sub.stallId === 'stall-1').status, 'ready')
+  assert.equal(
+    studentMid.body.subOrders.find((sub) => sub.stallId === 'stall-3').status,
+    'preparing',
+  )
+
+  // 学生单独确认 stall-1 取餐，完成后可立即评价 dish-04，未完成的 dish-03 仍不可评
+  const confirmStall1 = await api.request(`/orders/${created.id}`, {
+    method: 'PUT',
+    token: student,
+    body: { action: 'confirm', stallId: 'stall-1' },
+  })
+  assert.equal(confirmStall1.status, 200)
+  assert.equal(
+    confirmStall1.body.subOrders.find((sub) => sub.stallId === 'stall-1').status,
+    'completed',
+  )
+  assert.equal(
+    confirmStall1.body.subOrders.find((sub) => sub.stallId === 'stall-3').status,
+    'preparing',
+  )
+  assert.equal(confirmStall1.body.status, 'preparing')
+
+  const rate1 = await api.request(`/orders/${created.id}/ratings/dish-04`, {
+    method: 'PUT',
+    token: student,
+    body: { stars: 5 },
+  })
+  assert.equal(rate1.status, 200)
+  const rate3TooEarly = await api.request(`/orders/${created.id}/ratings/dish-03`, {
+    method: 'PUT',
+    token: student,
+    body: { stars: 4 },
+  })
+  assert.equal(rate3TooEarly.status, 409)
+
+  // 商家 3 通知取餐并由学生确认后，整单进入 completed
+  await api.request(`/orders/${created.id}`, {
+    method: 'PUT',
+    token: merchant3,
+    body: { action: 'next' },
+  })
+  const confirmStall3 = await api.request(`/orders/${created.id}`, {
+    method: 'PUT',
+    token: student,
+    body: { action: 'confirm', stallId: 'stall-3' },
+  })
+  assert.equal(confirmStall3.status, 200)
+  assert.equal(confirmStall3.body.status, 'completed')
+})
+
+test('商家可对备餐中订单申请延时，记录原因与累计上限并校验权限与状态', async () => {
+  const order = await createOrder([
+    { dishId: 'dish-01', qty: 1 },
+    { dishId: 'dish-03', qty: 1 },
+  ])
+  const beforeDeadline = Date.parse(
+    order.subOrders.find((sub) => sub.stallId === 'stall-1').prepDeadlineAt,
+  )
+  assert.ok(Number.isFinite(beforeDeadline))
+
+  // 学生和其他档口商家（stall-2）无权申请延时
+  assert.equal(
+    (
+      await api.request(`/orders/${order.id}`, {
+        method: 'PUT',
+        token: student,
+        body: { action: 'delay', minutes: 10, reason: '高峰期' },
+      })
+    ).status,
+    403,
+  )
+  assert.equal(
+    (
+      await api.request(`/orders/${order.id}`, {
+        method: 'PUT',
+        token: merchant2,
+        body: { action: 'delay', minutes: 10, reason: '高峰期' },
+      })
+    ).status,
+    403,
+  )
+
+  // 参数校验：非法分钟数 / 超长原因返回 422
+  assert.equal(
+    (
+      await api.request(`/orders/${order.id}`, {
+        method: 'PUT',
+        token: merchant,
+        body: { action: 'delay', minutes: 0, reason: '测试' },
+      })
+    ).status,
+    422,
+  )
+
+  // 商家 1 申请延时 +10 分钟，仅影响 stall-1，不影响 stall-3
+  const delayed = await api.request(`/orders/${order.id}`, {
+    method: 'PUT',
+    token: merchant,
+    body: { action: 'delay', minutes: 10, reason: '高峰期现炒排队' },
+  })
+  assert.equal(delayed.status, 200)
+  assert.equal(delayed.body.delayCount, 1)
+  assert.equal(delayed.body.delayMinutesTotal, 10)
+  assert.equal(delayed.body.delayReason, '高峰期现炒排队')
+  assert.ok(Date.parse(delayed.body.prepDeadlineAt) >= beforeDeadline + 10 * 60_000 - 1000)
+  assert.equal(delayed.body.delayHistory.length, 1)
+
+  const m3After = await api.request(`/orders/${order.id}`, { token: merchant3 })
+  assert.equal(m3After.body.delayMinutesTotal, 0)
+
+  // 累计上限 60 分钟校验：已延时 10 分钟，再申请 55 分钟被拒，50 分钟通过
+  const overCap = await api.request(`/orders/${order.id}`, {
+    method: 'PUT',
+    token: merchant,
+    body: { action: 'delay', minutes: 55, reason: '测试超限' },
+  })
+  assert.equal(overCap.status, 422)
+  assert.equal(overCap.body.code, 'DELAY_LIMIT')
+
+  const atCap = await api.request(`/orders/${order.id}`, {
+    method: 'PUT',
+    token: merchant,
+    body: { action: 'delay', minutes: 50, reason: '现炖加时' },
+  })
+  assert.equal(atCap.status, 200)
+  assert.equal(atCap.body.delayMinutesTotal, 60)
+
+  // 通知取餐进入 ready 后，不能再申请延时
+  await api.request(`/orders/${order.id}`, {
+    method: 'PUT',
+    token: merchant,
+    body: { action: 'next' },
+  })
+  const afterReady = await api.request(`/orders/${order.id}`, {
+    method: 'PUT',
+    token: merchant,
+    body: { action: 'delay', minutes: 5, reason: '已出餐' },
+  })
+  assert.equal(afterReady.status, 422)
+})
+
+test('退款全流程：学生申请与撤回、商家拒绝/同意与直退、跨档口部分退款与权限隔离', async () => {
+  const multi = await createOrder([
+    { dishId: 'dish-04', qty: 1 }, // stall-1 15
+    { dishId: 'dish-03', qty: 1 }, // stall-3 19.9
+  ])
+
+  // 学生仅对 stall-1 申请退款
+  const req1 = await api.request(`/orders/${multi.id}`, {
+    method: 'PUT',
+    token: student,
+    body: { action: 'refund_request', stallId: 'stall-1', reason: '临时有事无法取餐' },
+  })
+  assert.equal(req1.status, 200)
+  assert.equal(req1.body.hasPendingRefund, true)
+  assert.equal(
+    req1.body.subOrders.find((sub) => sub.stallId === 'stall-1').refundStatus,
+    'requested',
+  )
+  assert.equal(req1.body.subOrders.find((sub) => sub.stallId === 'stall-3').refundStatus, '')
+
+  // 重复申请被拒（409）
+  assert.equal(
+    (
+      await api.request(`/orders/${multi.id}`, {
+        method: 'PUT',
+        token: student,
+        body: { action: 'refund_request', stallId: 'stall-1', reason: '重复提交' },
+      })
+    ).status,
+    409,
+  )
+
+  // 待处理退款期间：本档口商家不能跳过审批直接通知取餐或延时（409），其他档口正常出餐
+  assert.equal(
+    (
+      await api.request(`/orders/${multi.id}`, {
+        method: 'PUT',
+        token: merchant,
+        body: { action: 'next' },
+      })
+    ).status,
+    409,
+  )
+  assert.equal(
+    (
+      await api.request(`/orders/${multi.id}`, {
+        method: 'PUT',
+        token: merchant,
+        body: { action: 'delay', minutes: 5, reason: '测试' },
+      })
+    ).status,
+    409,
+  )
+  const m3Ready = await api.request(`/orders/${multi.id}`, {
+    method: 'PUT',
+    token: merchant3,
+    body: { action: 'next' },
+  })
+  assert.equal(m3Ready.status, 200)
+  assert.equal(m3Ready.body.status, 'ready')
+
+  // 无关档口商家无权审批或退款（403）
+  assert.equal(
+    (
+      await api.request(`/orders/${multi.id}`, {
+        method: 'PUT',
+        token: merchant2,
+        body: { action: 'refund_approve' },
+      })
+    ).status,
+    403,
+  )
+
+  // 商家 1 拒绝退款并附说明
+  const rejected = await api.request(`/orders/${multi.id}`, {
+    method: 'PUT',
+    token: merchant,
+    body: { action: 'refund_reject', reason: '菜品已下锅制作' },
+  })
+  assert.equal(rejected.status, 200)
+  assert.equal(rejected.body.refundStatus, 'rejected')
+  assert.equal(rejected.body.refundNote, '菜品已下锅制作')
+  assert.equal(rejected.body.status, 'preparing')
+
+  // 学生可再次申请并撤回，再重新提交由商家同意退款
+  assert.equal(
+    (
+      await api.request(`/orders/${multi.id}`, {
+        method: 'PUT',
+        token: student,
+        body: { action: 'refund_request', stallId: 'stall-1', reason: '确实赶不上' },
+      })
+    ).status,
+    200,
+  )
+  const canceled = await api.request(`/orders/${multi.id}`, {
+    method: 'PUT',
+    token: student,
+    body: { action: 'refund_cancel', stallId: 'stall-1' },
+  })
+  assert.equal(canceled.status, 200)
+  assert.equal(canceled.body.hasPendingRefund, false)
+
+  await api.request(`/orders/${multi.id}`, {
+    method: 'PUT',
+    token: student,
+    body: { action: 'refund_request', stallId: 'stall-1', reason: '协商后退单' },
+  })
+  const approved = await api.request(`/orders/${multi.id}`, {
+    method: 'PUT',
+    token: merchant,
+    body: { action: 'refund_approve', reason: '已核实同意退款' },
+  })
+  assert.equal(approved.status, 200)
+  assert.equal(approved.body.status, 'refunded')
+  assert.equal(approved.body.refundStatus, 'approved')
+  assert.equal(approved.body.refundAmount, 15)
+
+  // 已退款的菜品不能评价（409），另一档口仍可正常确认完成
+  assert.equal(
+    (
+      await api.request(`/orders/${multi.id}/ratings/dish-04`, {
+        method: 'PUT',
+        token: student,
+        body: { stars: 5 },
+      })
+    ).status,
+    409,
+  )
+  const confirmStall3 = await api.request(`/orders/${multi.id}`, {
+    method: 'PUT',
+    token: student,
+    body: { action: 'confirm', stallId: 'stall-3' },
+  })
+  assert.equal(confirmStall3.status, 200)
+  assert.equal(confirmStall3.body.status, 'completed')
+  assert.equal(confirmStall3.body.refundAmount, 15)
+
+  // 商家主动直接退款（单档口）
+  const single = await createOrder([{ dishId: 'dish-02', qty: 1 }])
+  const direct = await api.request(`/orders/${single.id}`, {
+    method: 'PUT',
+    token: merchant,
+    body: { action: 'refund', reason: '菜品临时售罄' },
+  })
+  assert.equal(direct.status, 200)
+  assert.equal(direct.body.status, 'refunded')
+  assert.equal(direct.body.refundRequestedBy, 'merchant')
+  assert.equal(direct.body.refundReason, '菜品临时售罄')
+  assert.equal(direct.body.refundAmount, single.total)
+})
+
+test('轻量化模拟支付：支持暂存待支付、未支付锁定出餐、补付生成取餐码与直接取消', async () => {
+  // 创建待支付合单（payNow: false）
+  const unpaid = await createOrder(
+    [
+      { dishId: 'dish-04', qty: 1 },
+      { dishId: 'dish-03', qty: 1 },
+    ],
+    { payNow: false },
+  )
+  assert.equal(unpaid.status, 'pending')
+  assert.equal(unpaid.pickupCode, '')
+  assert.ok(Date.parse(unpaid.payDeadlineAt) > Date.now())
+
+  // 未支付期间：商家不能推进/延时/退款（422 ORDER_UNPAID），学生不能申请退款（应直接取消）
+  const mAdvance = await api.request(`/orders/${unpaid.id}`, {
+    method: 'PUT',
+    token: merchant,
+    body: { action: 'next' },
+  })
+  assert.equal(mAdvance.status, 422)
+  assert.equal(mAdvance.body.code, 'ORDER_UNPAID')
+
+  const sRefundUnpaid = await api.request(`/orders/${unpaid.id}`, {
+    method: 'PUT',
+    token: student,
+    body: { action: 'refund_request', reason: '测试' },
+  })
+  assert.equal(sRefundUnpaid.status, 422)
+
+  // 学生通过微信模拟支付补付：立即转入 preparing 并为每个档口生成独立取餐码与备餐倒计时
+  const paid = await api.request(`/orders/${unpaid.id}`, {
+    method: 'PUT',
+    token: student,
+    body: { action: 'pay', paymentMethod: 'wechat' },
+  })
+  assert.equal(paid.status, 200)
+  assert.equal(paid.body.status, 'preparing')
+  assert.equal(paid.body.paymentMethod, 'wechat')
+  assert.ok(paid.body.paidAt)
+  assert.equal(paid.body.subOrders.length, 2)
+  assert.match(paid.body.subOrders[0].pickupCode, /^\d{4}$/)
+  assert.match(paid.body.subOrders[1].pickupCode, /^\d{4}$/)
+  assert.notEqual(paid.body.subOrders[0].pickupCode, paid.body.subOrders[1].pickupCode)
+  assert.ok(Date.parse(paid.body.subOrders[0].prepDeadlineAt) > Date.now())
+
+  // 另一笔待支付订单由学生直接取消：关闭且不计退款金额
+  const toCancel = await createOrder([{ dishId: 'dish-02', qty: 1 }], { payNow: false })
+  const cancelled = await api.request(`/orders/${toCancel.id}`, {
+    method: 'PUT',
+    token: student,
+    body: { action: 'cancel', reason: '不想吃了' },
+  })
+  assert.equal(cancelled.status, 200)
+  assert.equal(cancelled.body.status, 'refunded')
+  assert.equal(cancelled.body.cancelledUnpaid, true)
+  assert.equal(cancelled.body.refundAmount, 0)
 })
 
 test('订单可见性按角色与本人隔离，他人订单返回 404', async () => {

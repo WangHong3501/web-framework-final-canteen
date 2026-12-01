@@ -10,6 +10,10 @@ export default {
   props: {
     status: { type: String, default: 'preparing' },
     compact: { type: Boolean, default: false },
+    refundAmount: { type: Number, default: 0 },
+    refundReason: { type: String, default: '' },
+    refundNote: { type: String, default: '' },
+    cancelledUnpaid: { type: Boolean, default: false },
   },
   components: { AppIcon },
   data: () => ({ STEPS }),
@@ -29,8 +33,18 @@ export default {
     <div v-if="refunded" class="flow-refunded">
       <span class="flow-refunded__icon"><AppIcon name="Undo2" :size="16" /></span>
       <div>
-        <strong>已退款</strong>
-        <p>退款将于 1–3 个工作日退回原支付账户</p>
+        <strong>
+          <template v-if="cancelledUnpaid">订单已取消（未支付）</template>
+          <template v-else>
+            已退款<template v-if="refundAmount > 0"> ¥{{ refundAmount.toFixed(2) }}</template>
+          </template>
+        </strong>
+        <p v-if="cancelledUnpaid">{{ refundReason || '未支付取消订单' }} · 未产生实际扣款</p>
+        <p v-else>
+          <template v-if="refundReason">原因：{{ refundReason }} · </template>
+          <template v-else-if="refundNote">{{ refundNote }} · </template>
+          退款将于 1–3 个工作日退回原支付账户
+        </p>
       </div>
     </div>
 
