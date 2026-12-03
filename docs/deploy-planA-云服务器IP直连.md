@@ -197,11 +197,44 @@ curl -i http://<公网IP>:8080/api/dishes   # 401（未登录被拒，正常）
 | 重启 | `systemctl restart shiguang` |
 | 更新代码（方式一部署的） | `bash /root/install-server.sh`（自动 pull + 构建 + 重启） |
 | 更新代码（方式三部署的） | 在 Windows 重跑 `deploy\upload-dist.ps1` |
-| 恢复演示数据 | `rm -f /opt/shiguang/data/db.runtime.json && systemctl restart shiguang` |
+| 恢复演示数据 | 见 7.1（`deploy/reset-demo-data.sh`） |
 | 备份数据 | `cp -r /opt/shiguang/data /root/shiguang-data-backup` |
 
 > 重启后需要重新登录：会话存在 Node 进程内存里，这是设计如此，答辩时如被问到可以直说。
 > `/opt/shiguang/data/auth.runtime.json` 存的是密码散列；删掉它，所有账号会恢复默认演示密码。
+
+### 7.1 演示前重置订单数据（本地 / 公网）
+
+演示库只保留 **2 笔种子订单**：`SG20261119001`（备餐中，商家演示用）和 `SG20261118002`（已完成，学生评价演示用）。截图、联调、试玩会不断累积新订单，演示前建议清零，避免订单列表过长、状态混乱。
+
+**本地（Windows）**
+
+```powershell
+powershell -ExecutionPolicy Bypass -File deploy\reset-local-demo.ps1
+```
+
+脚本会把 `web/.local/final-demo/db.runtime.json` 和 `web/.local/db.runtime.json` 备份后移除；重新执行 `npm run dev` 时会从 `web/db.json` 复制 2 笔种子订单。注意先停掉开发服务再执行。
+
+**公网服务器**
+
+```powershell
+scp deploy/reset-demo-data.sh root@<公网IP>:/root/
+ssh root@<公网IP> "sudo bash /root/reset-demo-data.sh"
+```
+
+脚本会：停服务 → 备份运行库 → 删除 `db.runtime.json` → 启动服务（自动复制种子）→ 打印订单数与健康检查结果。
+
+不想传脚本时，也可以直接在服务器终端执行：
+
+```bash
+sudo systemctl stop shiguang
+sudo cp -a /opt/shiguang/data/db.runtime.json "/opt/shiguang/data/db.runtime.backup-$(date +%F-%H%M).json"
+sudo rm -f /opt/shiguang/data/db.runtime.json
+sudo systemctl start shiguang
+sleep 2 && curl -fsS http://127.0.0.1:8080/api/health
+```
+
+重置只清空订单、评价等运行数据，保留 `auth.runtime.json`（演示账号密码不变）；服务重启后需重新登录。
 
 ### 如果 8080 被校园网/公司网拦截
 
